@@ -1,14 +1,15 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import {
   BookOpen,
   CalendarCheck,
   GraduationCap,
   Handshake,
   LayoutGrid,
+  Loader2,
   LogOut,
   Megaphone,
   Menu,
@@ -26,22 +27,40 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
 }
 
+// The link tapped last is highlighted immediately, before the next page arrives.
+const NavState = createContext<{ pendingHref: string | null; onNavigate: (href: string) => void }>({
+  pendingHref: null,
+  onNavigate: () => {},
+});
+
+function PendingSpinner() {
+  const { pending } = useLinkStatus();
+  return pending ? <Loader2 className="ml-auto size-3.5 shrink-0 animate-spin text-muted" aria-hidden /> : null;
+}
+
 function NavLink({ item, nested }: { item: NavItem; nested?: boolean }) {
   const pathname = usePathname();
-  const active = pathname === item.href || pathname.startsWith(item.href + "/");
+  const { pendingHref, onNavigate } = useContext(NavState);
+  const here = pathname === item.href || pathname.startsWith(item.href + "/");
+  const active = pendingHref ? pendingHref === item.href : here;
   const Icon = item.icon;
   return (
     <Link
       href={item.href}
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        onNavigate(here ? "" : item.href);
+      }}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "group flex h-10 items-center md:h-8 gap-2.5 rounded-md px-2 text-[13px] transition-colors",
+        "group flex h-10 items-center gap-2.5 rounded-md px-2 text-[13px] active:bg-hover md:h-8",
         nested && "pl-3",
         active ? "bg-surface font-medium text-ink shadow-card ring-1 ring-line" : "text-ink-2 hover:bg-hover hover:text-ink",
       )}
     >
       <Icon className={cn("size-4 shrink-0", active ? "text-accent" : "text-muted group-hover:text-ink-2")} />
       <span className="truncate">{item.label}</span>
+      <PendingSpinner />
     </Link>
   );
 }
@@ -79,8 +98,19 @@ export function Sidebar({
 
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  // Close the mobile menu after navigating.
-  useEffect(() => setOpen(false), [pathname]);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+  // The new page has arrived: show its real position and make sure the menu is closed.
+  useEffect(() => {
+    setPendingHref(null);
+    setOpen(false);
+  }, [pathname]);
+  const nav = {
+    pendingHref,
+    onNavigate: (href: string) => {
+      setPendingHref(href || null);
+      setOpen(false);
+    },
+  };
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
@@ -94,7 +124,7 @@ export function Sidebar({
   }, [open]);
 
   const panel = (
-    <>
+    <NavState.Provider value={nav}>
       <div className="flex h-14 items-center justify-between px-4">
         <Link href="/dashboard" aria-label="Dashboard">
           <Logo withText />
@@ -161,7 +191,7 @@ export function Sidebar({
           </button>
         </div>
       </div>
-    </>
+    </NavState.Provider>
   );
 
   return (

@@ -37,10 +37,15 @@
 
   --animate-fade-in: fade-in 160ms ease-out;
   --animate-pulse-dot: pulse-dot 1.6s ease-in-out infinite;
+  --animate-loading-bar: loading-bar 1s ease-in-out infinite;
 
   @keyframes fade-in {
     from { opacity: 0; transform: translateY(3px); }
     to { opacity: 1; transform: none; }
+  }
+  @keyframes loading-bar {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(300%); }
   }
   @keyframes pulse-dot {
     0%, 100% { opacity: 1; }
@@ -57,6 +62,16 @@
   body {
     @apply bg-canvas text-ink font-sans text-[14px] leading-[1.5];
     font-feature-settings: "ss01", "cv11";
+  }
+  a,
+  button,
+  [role="tab"],
+  label,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
   ::selection {
     background: var(--color-accent-soft);
