@@ -94,6 +94,9 @@ async function createPglite(): Promise<Database> {
 
 async function init(): Promise<Database> {
   const url = process.env.DATABASE_URL?.trim();
+  if (!url && process.env.VERCEL) {
+    throw new Error("DATABASE_URL is not set. On Vercel the embedded database cannot be used: add a PostgreSQL database with pgvector (e.g. Neon or Supabase) and set DATABASE_URL.");
+  }
   const db = url ? await createPostgres(url) : await createPglite();
   try {
     if (db.kind === "postgres") {

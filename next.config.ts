@@ -3,6 +3,17 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Native / WASM server-only packages must not be bundled.
   serverExternalPackages: ["@electric-sql/pglite", "@electric-sql/pglite-pgvector", "@huggingface/transformers", "onnxruntime-node", "pg", "unpdf", "mammoth"],
+  // Keep serverless bundles small (Vercel limit 250 MB): only the Linux x64 ONNX runtime is needed there,
+  // and local data / model caches must never be traced into a deployment.
+  outputFileTracingExcludes: {
+    "/*": [
+      "./node_modules/onnxruntime-node/bin/napi-v*/darwin/**/*",
+      "./node_modules/onnxruntime-node/bin/napi-v*/win32/**/*",
+      "./node_modules/onnxruntime-node/bin/napi-v*/linux/arm64/**/*",
+      "./.data/**/*",
+      "./.models-cache/**/*",
+    ],
+  },
   poweredByHeader: false,
   async headers() {
     return [

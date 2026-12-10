@@ -12,7 +12,8 @@ const globalForEmb = globalThis as unknown as { __copilotExtractor?: Promise<Ext
 
 async function loadExtractor(): Promise<Extractor> {
   const { pipeline, env } = await import("@huggingface/transformers");
-  env.cacheDir = path.join(process.cwd(), ".models-cache");
+  // Serverless hosts (Vercel) only allow writes to /tmp.
+  env.cacheDir = process.env.VERCEL ? "/tmp/models-cache" : path.join(process.cwd(), ".models-cache");
   env.allowLocalModels = false;
   const model = process.env.EMBEDDING_MODEL || "Xenova/all-MiniLM-L6-v2";
   const extractor = await pipeline("feature-extraction", model, { dtype: "q8" });
