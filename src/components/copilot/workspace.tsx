@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   BookOpen,
   Eye,
+  ImagePlus,
   Lightbulb,
   Monitor,
   MonitorOff,
@@ -24,6 +25,7 @@ import { useCopilotChat } from "./use-chat";
 import { ChatComposer, ChatMessages } from "./chat-panel";
 import { FollowUpQuestions, SuggestionCard, type UiObservation, type UiSuggestion } from "./guidance";
 import { CompactPortal, useCompactWindow } from "./compact-window";
+import { imageFileToDataUrl } from "./screenshot";
 
 export interface WorkspaceExpert {
   slug: string;
@@ -81,12 +83,11 @@ export function CopilotWorkspace({
   const [tab, setTab] = useState<"guidance" | "chat">("guidance");
   const [composerSeed, setComposerSeed] = useState<{ text: string; key: number }>({ text: "", key: 0 });
   const [showFacts, setShowFacts] = useState(false);
-  // Phones and most tablets cannot share their screen from the browser; offer chat there instead.
+  // Phones and most tablets cannot share their screen from a browser; they upload screenshots instead.
   const [canShare, setCanShare] = useState(true);
   useEffect(() => {
     const ok = typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia;
     setCanShare(ok);
-    if (!ok) setTab("chat");
   }, []);
   const now = useNow();
 
@@ -213,7 +214,35 @@ export function CopilotWorkspace({
 
   const observer = useScreenObserver({ sensitivity, onAnalyze, onEnded });
   const live = observer.status === "live";
-  const chat = useCopilotChat({ ensureSession, getFrame: observer.captureFrame });
+
+  // Uploaded screenshot (phones, or anyone who prefers not to share live).
+  const [lastShot, setLastShot] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const lastShotRef = useRef<string | null>(null);
+  lastShotRef.current = lastShot;
+  const { captureFrame } = observer;
+  const getFrame = useCallback(async () => (live ? captureFrame() : lastShotRef.current), [live, captureFrame]);
+  const hasScreen = live || lastShot !== null;
+
+  async function onScreenshot(file: File | undefined) {
+    if (!file) return;
+    setUploading(true);
+    setAnalysisError(null);
+    try {
+      const dataUrl = await imageFileToDataUrl(file);
+      setLastShot(dataUrl);
+      setTab("guidance");
+      await onAnalyze(dataUrl, "manual");
+    } catch (err) {
+      setAnalysisError(err instanceof Error ? err.message : "Could not read this image.");
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  const chat = useCopilotChat({ ensureSession, getFrame });
   const compact = useCompactWindow(`${expert.name} · Copilot`);
 
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -254,6 +283,7 @@ export function CopilotWorkspace({
     setLastAnalyzedAt(null);
     setLastOutcome(null);
     setAnalysisCount(0);
+    setLastShot(null);
   }
 
   const openFollowUps = followUps.filter((q) => !answered.includes(q));
@@ -277,6 +307,26 @@ export function CopilotWorkspace({
     <Button variant="primary" onClick={observer.start} loading={observer.status === "requesting"} disabled={!aiConfigured}>
       <MonitorUp /> Share screen
     </Button>
+  );
+
+  const goalInput = (
+    <div className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 shadow-card focus-within:border-accent">
+      <span className="shrink-0 text-[12px] font-medium text-muted">Goal</span>
+      <input
+        value={goal}
+        onChange={(e) => setGoal(e.target.value)}
+        onBlur={saveGoal}
+        onKeyDown={(e) => e.key === "Enter" && (e.currentTarget.blur())}
+        maxLength={500}
+        placeholder={
+          expert.slug === "sales"
+            ? "e.g. Close the annual plan with this customer"
+            : "e.g. Generate leads for the winter offer, budget ₹2,000/day"
+        }
+        className="h-9 min-w-0 flex-1 bg-transparent text-[13px] placeholder:text-faint focus:outline-none"
+      />
+      {goal !== savedGoal ? <span className="text-[11px] text-faint">Press Enter to save</span> : null}
+    </div>
   );
 
   return (
@@ -337,10 +387,40 @@ export function CopilotWorkspace({
         </Alert>
       ) : null}
 
+      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => void onScreenshot(e.target.files?.[0])} />
+
       {!canShare ? (
-        <div className="flex shrink-0 items-start gap-2 border-b border-line bg-subtle px-4 py-2.5 text-[12.5px] leading-relaxed text-muted">
-          <Monitor className="mt-0.5 size-3.5 shrink-0" />
-          <span>Live screen guidance needs a computer with Chrome or Edge. On this device you can chat with {expert.name}.</span>
+        <div className="flex shrink-0 flex-col gap-2.5 border-b border-line bg-subtle px-4 py-3">
+          {goalInput}
+          <div className="flex items-center gap-3">
+            <Button variant="primary" onClick={() => fileRef.current?.click()} loading={uploading} disabled={!aiConfigured}>
+              <ImagePlus /> {lastShot ? "Upload another" : "Upload screenshot"}
+            </Button>
+            {lastShot ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={lastShot} alt="Your latest screenshot" className="h-10 w-auto max-w-16 rounded border border-line object-cover object-top" />
+            ) : null}
+            <span className="min-w-0 flex-1 text-[12px] text-muted">
+              {uploading
+                ? "Analysing your screenshot…"
+                : lastAnalyzedAt
+                  ? `${
+                      lastOutcome === "quiet"
+                        ? "Looks good, nothing to change"
+                        : lastOutcome === "duplicate"
+                          ? "No new advice"
+                          : lastOutcome === "unrelated"
+                            ? `Not related to ${expert.name.replace(/ Expert$/, "")}`
+                            : "New guidance below"
+                    } · ${ago(lastAnalyzedAt, now)}`
+                  : null}
+            </span>
+          </div>
+          <p className="text-[12px] leading-relaxed text-muted">
+            Phone browsers can’t share the screen live. Take a screenshot
+            {expert.slug === "meta-ads" ? " of Meta Ads Manager" : expert.slug === "google-ads" ? " of Google Ads" : " of your customer conversation"} and upload it.
+            {" "}{expert.name} reviews it and remembers earlier screenshots in this session.
+          </p>
         </div>
       ) : null}
 
@@ -352,23 +432,7 @@ export function CopilotWorkspace({
       >
         {/* Left: shared screen */}
         <section className={cn("flex min-h-0 flex-col gap-3 overflow-y-auto p-4 scrollbar-thin md:p-5", !canShare && "hidden")}>
-          <div className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 shadow-card focus-within:border-accent">
-            <span className="shrink-0 text-[12px] font-medium text-muted">Goal</span>
-            <input
-              value={goal}
-              onChange={(e) => setGoal(e.target.value)}
-              onBlur={saveGoal}
-              onKeyDown={(e) => e.key === "Enter" && (e.currentTarget.blur())}
-              maxLength={500}
-              placeholder={
-                expert.slug === "sales"
-                  ? "e.g. Close the annual plan with this customer"
-                  : "e.g. Generate leads for the winter offer, budget ₹2,000/day"
-              }
-              className="h-9 min-w-0 flex-1 bg-transparent text-[13px] placeholder:text-faint focus:outline-none"
-            />
-            {goal !== savedGoal ? <span className="text-[11px] text-faint">Press Enter to save</span> : null}
-          </div>
+          {goalInput}
 
           <div className={cn("relative flex min-h-[320px] flex-1 overflow-hidden rounded-lg border", live ? "border-ink/10 bg-[#111113]" : "border-dashed border-line-strong bg-surface")}>
             {live ? (
@@ -396,7 +460,17 @@ export function CopilotWorkspace({
                   {expert.slug === "meta-ads" ? " in Meta Ads Manager" : expert.slug === "google-ads" ? " in Google Ads" : " with your customer conversation"}.
                   {" "}{expert.name} watches for meaningful changes and suggests improvements as you work.
                 </p>
-                <div className="mt-5 flex justify-center">{shareButton}</div>
+                <div className="mt-5 flex flex-col items-center gap-2">
+                  {shareButton}
+                  <button
+                    type="button"
+                    onClick={() => fileRef.current?.click()}
+                    disabled={uploading || !aiConfigured}
+                    className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-accent hover:text-accent-hover disabled:opacity-50"
+                  >
+                    <ImagePlus className="size-3.5" /> {uploading ? "Analysing screenshot…" : "Or upload a screenshot"}
+                  </button>
+                </div>
                 {observer.error ? <Alert className="mt-4 text-left">{observer.error}</Alert> : null}
                 <div className="mt-6 flex items-start gap-2 rounded-md bg-subtle px-3 py-2.5 text-left text-[12px] leading-relaxed text-muted">
                   <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-good" />
@@ -487,7 +561,9 @@ export function CopilotWorkspace({
                     description={
                       live
                         ? "Recommendations appear here when the copilot spots something worth your attention. Use “Analyze now” for an immediate review."
-                        : "Start sharing your screen. Recommendations will appear here as you work."
+                        : canShare
+                          ? "Start sharing your screen. Recommendations will appear here as you work."
+                          : "Upload a screenshot of the screen you are working on. Recommendations will appear here."
                     }
                   />
                 ) : null}
@@ -517,9 +593,9 @@ export function CopilotWorkspace({
                       icon={<MessageSquare />}
                       title={`Ask ${expert.name}`}
                       description={
-                        live
-                          ? "Questions include your current screen, so you can ask things like “Is this audience too narrow?”"
-                          : "Ask about your work, a recommendation, or a strategy. Share your screen to ask about what you’re looking at."
+                        hasScreen
+                          ? `Questions include your ${live ? "current screen" : "latest screenshot"}, so you can ask things like “Is this audience too narrow?”`
+                          : `Ask about your work, a recommendation, or a strategy. ${canShare ? "Share your screen" : "Upload a screenshot"} to ask about what you’re looking at.`
                       }
                     />
                   }
@@ -530,10 +606,10 @@ export function CopilotWorkspace({
                   onSend={(text, includeScreen) => void chat.send(text, { includeScreen })}
                   onStop={chat.stop}
                   streaming={chat.streaming}
-                  screenAvailable={live}
+                  screenAvailable={hasScreen}
                   initialValue={composerSeed.text}
                   autoFocusKey={composerSeed.key}
-                  placeholder={live ? "Ask about your screen…" : "Ask a question…"}
+                  placeholder={hasScreen ? "Ask about your screen…" : "Ask a question…"}
                 />
               </div>
             </>
@@ -595,7 +671,7 @@ export function CopilotWorkspace({
               onSend={(text, includeScreen) => void chat.send(text, { includeScreen })}
               onStop={chat.stop}
               streaming={chat.streaming}
-              screenAvailable={live}
+              screenAvailable={hasScreen}
               placeholder="Quick question…"
             />
           </div>
