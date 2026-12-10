@@ -51,7 +51,7 @@ interface ExpertConfig {
 
 type Category = { value: string; label: string };
 
-const ACCEPT = ".pdf,.docx,.txt,.md,.vtt,.srt";
+const ACCEPT = ".pdf,.docx,.txt,.md,.csv,.json,.vtt,.srt";
 
 export function KnowledgeManager({
   expert,
@@ -64,8 +64,10 @@ export function KnowledgeManager({
   initialSources: Source[];
   isAdmin: boolean;
   categories: Category[];
-  workspaceHref: string;
+  /** Omitted for the shared brand dataset, which has no workspace or instructions. */
+  workspaceHref?: string;
 }) {
+  const isBrand = !workspaceHref;
   const [tab, setTab] = useState<"sources" | "config">("sources");
   const [sources, setSources] = useState<Source[]>(initialSources);
   const [adding, setAdding] = useState(false);
@@ -86,7 +88,7 @@ export function KnowledgeManager({
   }, [processing, refresh]);
 
   async function remove(s: Source) {
-    if (!confirm(`Remove “${s.title}” from ${expert.name}’s knowledge? This cannot be undone.`)) return;
+    if (!confirm(`Remove “${s.title}” from ${isBrand ? "the brand dataset (all experts)" : `${expert.name}’s knowledge`}? This cannot be undone.`)) return;
     const res = await fetch(`/api/knowledge/sources/${s.id}`, { method: "DELETE" });
     if (!res.ok) setError(await readApiError(res));
     await refresh();
@@ -101,9 +103,11 @@ export function KnowledgeManager({
         description={`${expert.department} · ${expert.professional_role}`}
         actions={
           <>
-            <Link href={workspaceHref} className="inline-flex h-8 items-center gap-1 rounded-md px-3 text-[13px] font-medium text-ink-2 hover:bg-hover">
-              Open workspace <ArrowUpRight className="size-3.5" />
-            </Link>
+            {workspaceHref ? (
+              <Link href={workspaceHref} className="inline-flex h-8 items-center gap-1 rounded-md px-3 text-[13px] font-medium text-ink-2 hover:bg-hover">
+                Open workspace <ArrowUpRight className="size-3.5" />
+              </Link>
+            ) : null}
             {isAdmin && tab === "sources" ? (
               <Button variant="primary" onClick={() => setAdding(true)}>
                 <Plus /> Add knowledge
@@ -113,7 +117,7 @@ export function KnowledgeManager({
         }
       />
 
-      {isAdmin ? (
+      {isAdmin && !isBrand ? (
         <Segmented
           className="mb-4"
           value={tab}

@@ -2,6 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { Expert } from "@/lib/experts";
 import type { SessionUser } from "@/lib/auth";
 import { type CopilotSession, recentChat, recentObservations, recentSuggestions } from "@/lib/copilot";
+import { formatAttachments, listAttachments } from "@/lib/attachments";
 import { formatKnowledge, retrieveKnowledge, uniqueSourceTitles } from "@/lib/rag/knowledge";
 import { CHAT_EFFORT, MODEL, fallbackParams, getAnthropic, logUsage } from "./client";
 import { buildSystemPrompt, relativeTime, xmlText } from "./prompts";
@@ -29,6 +30,7 @@ export async function streamChatAnswer(args: {
 
   // History excludes the question just stored by the caller.
   const history = (await recentChat(session.id, 17)).slice(0, -1);
+  const attachments = await listAttachments(session.id);
   const [observations, suggestions] =
     mode === "chat" ? await Promise.all([recentObservations(session.id, 3), recentSuggestions(session.id, 4)]) : [[], []];
 
@@ -86,7 +88,13 @@ export async function streamChatAnswer(args: {
       max_tokens: 16000,
       ...fallbackParams(),
       output_config: { effort: CHAT_EFFORT },
-      system: [{ type: "text", text: buildSystemPrompt(expert, mode), cache_control: { type: "ephemeral" } }],
+      system: [
+        { type: "text", text: buildSystemPrompt(expert, mode), cache_control: { type: "ephemeral" } },
+        // Attached files change rarely within a session, so they get their own cache breakpoint.
+        ...(attachments.length
+          ? [{ type: "text" as const, text: formatAttachments(attachments, xmlText), cache_control: { type: "ephemeral" as const } }]
+          : []),
+      ],
       messages,
     },
     { signal: args.signal },

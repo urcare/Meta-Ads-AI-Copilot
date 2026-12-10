@@ -26,6 +26,7 @@ import { ChatComposer, ChatMessages } from "./chat-panel";
 import { FollowUpQuestions, SuggestionCard, type UiObservation, type UiSuggestion } from "./guidance";
 import { CompactPortal, useCompactWindow } from "./compact-window";
 import { imageFileToDataUrl } from "./screenshot";
+import { GenerateContextButton, useAttachments } from "./attachments";
 
 export interface WorkspaceExpert {
   slug: string;
@@ -243,6 +244,7 @@ export function CopilotWorkspace({
   }
 
   const chat = useCopilotChat({ ensureSession, getFrame });
+  const attachments = useAttachments(ensureSession);
   const compact = useCompactWindow(`${expert.name} · Copilot`);
 
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -275,6 +277,7 @@ export function CopilotWorkspace({
   function newSession() {
     endSession();
     chat.reset();
+    attachments.reset();
     setSuggestions([]);
     setObservation(null);
     setFollowUps([]);
@@ -287,7 +290,7 @@ export function CopilotWorkspace({
   }
 
   const openFollowUps = followUps.filter((q) => !answered.includes(q));
-  const hasHistory = suggestions.length > 0 || chat.messages.length > 0 || observation !== null;
+  const hasHistory = suggestions.length > 0 || chat.messages.length > 0 || observation !== null || attachments.files.length > 0;
 
   const statusLine = (() => {
     if (!live) return null;
@@ -524,7 +527,7 @@ export function CopilotWorkspace({
 
         {/* Right: assistance */}
         <aside className="flex min-h-0 flex-col border-t border-line bg-surface lg:border-l lg:border-t-0">
-          <div className="flex h-12 shrink-0 items-center justify-between border-b border-line px-4">
+          <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-y-1 border-b border-line px-4 py-1.5">
             <Segmented
               value={tab}
               onChange={setTab}
@@ -541,9 +544,16 @@ export function CopilotWorkspace({
                 { value: "chat", label: (<><MessageSquare /> Chat</>) },
               ]}
             />
+            <div className="flex items-center">
+            <GenerateContextButton
+              title={expert.name}
+              getSessionId={() => sessionRef.current}
+              disabled={!hasHistory || chat.streaming}
+            />
             <Button variant="ghost" size="sm" onClick={newSession} disabled={live || !hasHistory} title={live ? "Stop sharing to start a new session" : "Clear and start a new session"}>
               <RotateCcw /> New session
             </Button>
+            </div>
           </div>
 
           {tab === "guidance" ? (
@@ -609,6 +619,7 @@ export function CopilotWorkspace({
                   screenAvailable={hasScreen}
                   initialValue={composerSeed.text}
                   autoFocusKey={composerSeed.key}
+                  attachments={attachments}
                   placeholder={hasScreen ? "Ask about your screen…" : "Ask a question…"}
                 />
               </div>

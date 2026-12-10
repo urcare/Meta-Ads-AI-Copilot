@@ -26,7 +26,8 @@ export const SOURCE_LIST_COLUMNS =
 
 export interface KnowledgeSource {
   id: string;
-  expert_id: string;
+  /** null = brand dataset, shared by every expert. */
+  expert_id: string | null;
   kind: "file" | "text" | "video";
   category: string;
   title: string;
@@ -46,7 +47,7 @@ export async function setSourceStatus(sourceId: string, status: KnowledgeSource[
 }
 
 /** Chunk, embed and store the text of a knowledge source, replacing earlier chunks. */
-export async function indexSourceText(sourceId: string, expertId: string, title: string, text: string): Promise<void> {
+export async function indexSourceText(sourceId: string, expertId: string | null, title: string, text: string): Promise<void> {
   const chunks = chunkText(text);
   if (chunks.length === 0) {
     await setSourceStatus(sourceId, "failed", "No readable text was found in this source.");
@@ -82,32 +83,44 @@ export interface RetrievedChunk {
   category: string;
   content: string;
   score: number;
+  /** "expert": this expert's own knowledge; "brand": the shared brand dataset. */
+  scope: "expert" | "brand";
 }
 
 /**
- * Semantic search restricted to one expert's knowledge base, so experts never
- * see each other's material.
+ * Semantic search over one expert's own knowledge plus the shared brand dataset.
+ * Experts never see each other's material.
  */
 export async function retrieveKnowledge(expertId: string, queryText: string, limit = 6, minScore = 0.28): Promise<RetrievedChunk[]> {
   const q = queryText.trim();
   if (!q) return [];
   const has = await query<{ n: number }>(
-    "SELECT 1 AS n FROM knowledge_sources WHERE expert_id = $1 AND status = 'ready' LIMIT 1",
+    "SELECT 1 AS n FROM knowledge_sources WHERE (expert_id = $1 OR expert_id IS NULL) AND status = 'ready' LIMIT 1",
     [expertId],
   );
   if (has.length === 0) return [];
   const vec = toVector(await embedOne(q.slice(0, 2000)));
-  const rows = await query<{ title: string; category: string; content: string; score: number }>(
-    `SELECT s.title, s.category, c.content, 1 - (c.embedding <=> $2::vector) AS score
-       FROM knowledge_chunks c
-       JOIN knowledge_sources s ON s.id = c.source_id
-      WHERE c.expert_id = $1 AND s.status = 'ready'
-      ORDER BY c.embedding <=> $2::vector
-      LIMIT $3`,
-    [expertId, vec, limit],
-  );
-  return rows.map((r) => ({ ...r, score: Number(r.score) })).filter((r) => r.score >= minScore);
+  const search = (scope: "expert" | "brand", n: number) =>
+    query<{ title: string; category: string; content: string; score: number }>(
+      `SELECT s.title, s.category, c.content, 1 - (c.embedding <=> $1::vector) AS score
+         FROM knowledge_chunks c
+         JOIN knowledge_sources s ON s.id = c.source_id
+        WHERE ${scope === "brand" ? "c.expert_id IS NULL" : "c.expert_id = $3"} AND s.status = 'ready'
+        ORDER BY c.embedding <=> $1::vector
+        LIMIT $2`,
+      scope === "brand" ? [vec, n] : [vec, n, expertId],
+    ).then((rows) => rows.map((r) => ({ ...r, score: Number(r.score), scope })));
+
+  // Brand facts (name, products, prices, offers, targets) are short and general, so they
+  // rarely score as high as role-specific passages: they get their own slots and a lower bar.
+  const [expertRows, brandRows] = await Promise.all([search("expert", limit), search("brand", BRAND_SLOTS)]);
+  const brand = brandRows.filter((r) => r.score >= BRAND_MIN_SCORE);
+  const expert = expertRows.filter((r) => r.score >= minScore).slice(0, Math.max(limit - brand.length, limit - BRAND_SLOTS));
+  return [...expert, ...brand].sort((a, b) => b.score - a.score);
 }
+
+const BRAND_SLOTS = 2;
+const BRAND_MIN_SCORE = 0.15;
 
 /** Render retrieved chunks for a prompt, clearly delimited as reference data. */
 export function formatKnowledge(chunks: RetrievedChunk[]): string {
@@ -115,7 +128,7 @@ export function formatKnowledge(chunks: RetrievedChunk[]): string {
   const body = chunks
     .map(
       (c, i) =>
-        `<excerpt index="${i + 1}" source="${escapeAttr(c.title)}" category="${c.category}">\n${c.content}\n</excerpt>`,
+        `<excerpt index="${i + 1}" source="${escapeAttr(c.title)}" category="${c.category}" scope="${c.scope}">\n${c.content}\n</excerpt>`,
     )
     .join("\n");
   return `<company_knowledge>\n${body}\n</company_knowledge>`;

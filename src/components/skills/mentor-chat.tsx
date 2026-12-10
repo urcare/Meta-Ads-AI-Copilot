@@ -5,6 +5,7 @@ import { GraduationCap, RotateCcw } from "lucide-react";
 import { Alert, Button, EmptyState, Select } from "@/components/ui";
 import { ChatComposer, ChatMessages } from "@/components/copilot/chat-panel";
 import { useCopilotChat } from "@/components/copilot/use-chat";
+import { GenerateContextButton, useAttachments } from "@/components/copilot/attachments";
 import { readApiError } from "@/lib/utils";
 
 interface MentorExpert {
@@ -34,6 +35,7 @@ export function MentorChat({ experts, aiConfigured }: { experts: MentorExpert[];
   }, [slug]);
 
   const chat = useCopilotChat({ ensureSession });
+  const attachments = useAttachments(ensureSession);
 
   const endSession = useCallback((keepalive = false) => {
     const s = sessionRef.current;
@@ -60,6 +62,7 @@ export function MentorChat({ experts, aiConfigured }: { experts: MentorExpert[];
   function switchExpert(next: string) {
     endSession();
     chat.reset();
+    attachments.reset();
     setSlug(next);
   }
 
@@ -75,19 +78,26 @@ export function MentorChat({ experts, aiConfigured }: { experts: MentorExpert[];
             <p className="truncate text-[12px] text-muted">Learn strategies and methods from {expert.name}, using your company’s own knowledge.</p>
           </div>
         </div>
-        <div className="flex w-full items-center gap-2 sm:w-auto">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <Select value={slug} onChange={(e) => switchExpert(e.target.value)} className="min-w-0 flex-1 sm:w-[200px] sm:flex-none" aria-label="Expert">
             {experts.map((e) => (
               <option key={e.slug} value={e.slug}>{e.name}</option>
             ))}
           </Select>
+          <GenerateContextButton
+            size="md"
+            title={`${expert.name} mentor`}
+            getSessionId={() => (sessionRef.current?.slug === slug ? sessionRef.current.id : null)}
+            disabled={(!chat.messages.length && !attachments.files.length) || chat.streaming}
+          />
           <Button
             variant="ghost"
             onClick={() => {
               endSession();
               chat.reset();
+              attachments.reset();
             }}
-            disabled={!chat.messages.length || chat.streaming}
+            disabled={(!chat.messages.length && !attachments.files.length) || chat.streaming}
           >
             <RotateCcw /> New conversation
           </Button>
@@ -122,6 +132,7 @@ export function MentorChat({ experts, aiConfigured }: { experts: MentorExpert[];
             onStop={chat.stop}
             streaming={chat.streaming}
             placeholder={`Ask ${expert.name} to explain something…`}
+            attachments={attachments}
           />
         </div>
       </div>

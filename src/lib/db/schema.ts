@@ -149,4 +149,20 @@ CREATE INDEX IF NOT EXISTS attendance_user_idx ON attendance_records(user_id, ch
 -- At most one open (not checked-out) record per employee.
 CREATE UNIQUE INDEX IF NOT EXISTS attendance_one_open_idx
   ON attendance_records(user_id) WHERE check_out_at IS NULL;
+
+-- Brand dataset: knowledge with no expert is shared by every expert.
+ALTER TABLE knowledge_sources ALTER COLUMN expert_id DROP NOT NULL;
+ALTER TABLE knowledge_chunks ALTER COLUMN expert_id DROP NOT NULL;
+
+-- Files an employee attaches to one conversation (text only; the file itself is not kept).
+CREATE TABLE IF NOT EXISTS chat_attachments (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  session_id  uuid NOT NULL REFERENCES copilot_sessions(id) ON DELETE CASCADE,
+  filename    text NOT NULL,
+  content     text NOT NULL,
+  char_count  integer NOT NULL,
+  truncated   boolean NOT NULL DEFAULT false,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS chat_attachments_session_idx ON chat_attachments(session_id, created_at);
 `;

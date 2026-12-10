@@ -8,7 +8,7 @@ export type IngestPayload =
   | { kind: "video"; url: string; transcript?: { filename: string; data: Buffer } };
 
 /** Extract, chunk and embed a source. Updates its status; never throws. */
-export async function processSource(sourceId: string, expertId: string, title: string, payload: IngestPayload): Promise<void> {
+export async function processSource(sourceId: string, expertId: string | null, title: string, payload: IngestPayload): Promise<void> {
   try {
     let text = "";
     if (payload.kind === "file") {

@@ -1,6 +1,6 @@
 /** Extracts plain text from company-provided files. Content is treated as data only. */
 
-export const SUPPORTED_EXTENSIONS = [".pdf", ".docx", ".txt", ".md", ".vtt", ".srt"] as const;
+export const SUPPORTED_EXTENSIONS = [".pdf", ".docx", ".txt", ".md", ".csv", ".json", ".vtt", ".srt"] as const;
 
 export class UnsupportedFileError extends Error {}
 
@@ -45,7 +45,9 @@ export async function extractText(filename: string, data: Buffer): Promise<strin
       return normalise(subtitlesToText(data.toString("utf8")));
     case ".txt":
     case ".md":
-      return normalise(data.toString("utf8"));
+    case ".csv":
+    case ".json":
+      return normalise(data.toString("utf8").replace(/^﻿/, ""));
     default:
       throw new UnsupportedFileError(`Unsupported file type "${ext || filename}". Supported: ${SUPPORTED_EXTENSIONS.join(", ")}`);
   }

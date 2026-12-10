@@ -56,7 +56,13 @@ function inline(text: string, keyBase: string): React.ReactNode[] {
   return out;
 }
 
-/** Minimal Markdown: headings, paragraphs, lists, block quotes (copyable), code blocks. */
+function tableCells(line: string): string[] {
+  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+}
+const TABLE_DIVIDER = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+const isTableStart = (lines: string[], i: number) => lines[i].includes("|") && i + 1 < lines.length && TABLE_DIVIDER.test(lines[i + 1]);
+
+/** Minimal Markdown: headings, paragraphs, lists, tables, block quotes (copyable), code blocks. */
 export function Markdown({ text, className }: { text: string; className?: string }) {
   const lines = text.replace(/\r/g, "").split("\n");
   const blocks: React.ReactNode[] = [];
@@ -68,13 +74,49 @@ export function Markdown({ text, className }: { text: string; className?: string
       i++;
       continue;
     }
-    if (line.startsWith("```")) {
+    const fence = line.match(/^(```|~~~+)/)?.[1];
+    if (fence) {
       const body: string[] = [];
       i++;
-      while (i < lines.length && !lines[i].startsWith("```")) body.push(lines[i++]);
+      while (i < lines.length && !lines[i].startsWith(fence)) body.push(lines[i++]);
       i++;
       blocks.push(
         <pre key={key++} className="overflow-x-auto rounded-md bg-subtle p-3 font-mono text-[12px] leading-relaxed">{body.join("\n")}</pre>,
+      );
+      continue;
+    }
+    if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) {
+      blocks.push(<hr key={key++} className="border-line" />);
+      i++;
+      continue;
+    }
+    if (isTableStart(lines, i)) {
+      const head = tableCells(line);
+      const rows: string[][] = [];
+      i += 2;
+      while (i < lines.length && lines[i].includes("|") && lines[i].trim()) rows.push(tableCells(lines[i++]));
+      const k = key++;
+      blocks.push(
+        <div key={k} className="overflow-x-auto rounded-md border border-line">
+          <table className="w-full border-collapse text-[12.5px]">
+            <thead className="bg-canvas">
+              <tr>
+                {head.map((c, j) => (
+                  <th key={j} className="border-b border-line px-2.5 py-1.5 text-left font-semibold text-ink">{inline(c, `th${k}-${j}`)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, ri) => (
+                <tr key={ri} className="border-b border-line last:border-0">
+                  {head.map((_, j) => (
+                    <td key={j} className="px-2.5 py-1.5 align-top">{inline(r[j] ?? "", `td${k}-${ri}-${j}`)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
       );
       continue;
     }
@@ -110,14 +152,26 @@ export function Markdown({ text, className }: { text: string; className?: string
       blocks.push(
         <ListTag key={key++} className={cn("flex flex-col gap-1 pl-5", ordered ? "list-decimal" : "list-disc", "marker:text-faint")}>
           {items.map((it, j) => (
-            <li key={j} className="pl-0.5">{inline(it, `l${key}-${j}`)}</li>
+            <li key={j} className="pl-0.5">
+              {/^\[[ xX]\]\s/.test(it) ? (
+                <>
+                  <span className="mr-1 text-faint">{it[1] === " " ? "☐" : "☑"}</span>
+                  {inline(it.slice(4), `l${key}-${j}`)}
+                </>
+              ) : (
+                inline(it, `l${key}-${j}`)
+              )}
+            </li>
           ))}
         </ListTag>,
       );
       continue;
     }
     const para: string[] = [];
-    while (i < lines.length && lines[i].trim() && !/^(```|#{1,4}\s|>|\s*(\d+[.)]|[-*•])\s+)/.test(lines[i])) para.push(lines[i++]);
+    while (i < lines.length && lines[i].trim() && !/^(```|~~~|#{1,4}\s|>|\s*(\d+[.)]|[-*•])\s+|\s*-{3,}\s*$)/.test(lines[i]) && !isTableStart(lines, i)) {
+      para.push(lines[i++]);
+    }
+    if (!para.length) para.push(lines[i++]);
     blocks.push(<p key={key++}>{inline(para.join(" "), `p${key}`)}</p>);
   }
   return <div className={cn("flex flex-col gap-2.5 text-[13.5px] leading-relaxed text-ink-2", className)}>{blocks}</div>;

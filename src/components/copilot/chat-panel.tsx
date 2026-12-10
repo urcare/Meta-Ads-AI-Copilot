@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, BookOpen, Monitor, Square } from "lucide-react";
+import { ArrowUp, BookOpen, Monitor, Paperclip, Square } from "lucide-react";
+import { ATTACH_ACCEPT, AttachmentChips, type AttachmentsState } from "./attachments";
 import { Markdown } from "./markdown";
 import type { UiChatMessage } from "./use-chat";
 import { cn } from "@/lib/utils";
@@ -63,6 +64,7 @@ export function ChatComposer({
   initialValue,
   autoFocusKey,
   compact,
+  attachments,
 }: {
   onSend: (text: string, includeScreen: boolean) => void;
   onStop: () => void;
@@ -72,8 +74,11 @@ export function ChatComposer({
   initialValue?: string;
   autoFocusKey?: number;
   compact?: boolean;
+  /** Enables the "Add file" button; the AI reads attached files for the rest of the session. */
+  attachments?: AttachmentsState;
 }) {
   const [value, setValue] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
   const [includeScreen, setIncludeScreen] = useState(true);
   const ref = useRef<HTMLTextAreaElement>(null);
 
@@ -102,6 +107,7 @@ export function ChatComposer({
 
   return (
     <div className="rounded-lg border border-line bg-surface shadow-card transition-colors focus-within:border-accent focus-within:ring-3 focus-within:ring-accent/12">
+      {attachments ? <AttachmentChips state={attachments} /> : null}
       <textarea
         ref={ref}
         rows={1}
@@ -118,6 +124,31 @@ export function ChatComposer({
         aria-label="Message"
       />
       <div className="flex items-center justify-between px-2 pb-2 pt-1">
+        <div className="flex items-center gap-1">
+        {attachments ? (
+          <>
+            <input
+              ref={fileRef}
+              type="file"
+              accept={ATTACH_ACCEPT}
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                for (const f of Array.from(e.target.files ?? [])) void attachments.upload(f);
+                e.target.value = "";
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[11.5px] font-medium text-muted transition-colors hover:bg-hover hover:text-ink"
+              title="Attach a file (PDF, Word, text, CSV, JSON). The AI reads it for this whole conversation."
+            >
+              <Paperclip className="size-3.5" />
+              {compact ? null : "File"}
+            </button>
+          </>
+        ) : null}
         {screenAvailable ? (
           <button
             type="button"
@@ -132,9 +163,8 @@ export function ChatComposer({
             <Monitor className="size-3.5" />
             Screen
           </button>
-        ) : (
-          <span />
-        )}
+        ) : null}
+        </div>
         {streaming ? (
           <button type="button" onClick={onStop} className="flex size-7 items-center justify-center rounded-md bg-ink text-white" aria-label="Stop">
             <Square className="size-3 fill-current" />

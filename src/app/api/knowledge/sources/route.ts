@@ -8,16 +8,28 @@ import { SUPPORTED_EXTENSIONS } from "@/lib/rag/extract";
 
 export const maxDuration = 300;
 
+/** expertId value that addresses the shared brand dataset. */
+const BRAND = "brand";
+
 function maxUploadBytes(): number {
   const mb = Number(process.env.KNOWLEDGE_MAX_UPLOAD_MB ?? 40);
   return (Number.isFinite(mb) && mb > 0 ? mb : 40) * 1024 * 1024;
 }
 
-/** List sources of one expert (employees may view their own experts' sources). */
+/**
+ * List sources of one expert (employees may view their own experts' sources),
+ * or of the shared brand dataset with expertId=brand (used by every expert).
+ */
 export async function GET(req: Request) {
   const g = await guardApi(req);
   if (g.error) return g.error;
   const expertId = new URL(req.url).searchParams.get("expertId") ?? "";
+  if (expertId === BRAND) {
+    const sources = await query<KnowledgeSource>(
+      `SELECT ${SOURCE_LIST_COLUMNS} FROM knowledge_sources WHERE expert_id IS NULL ORDER BY created_at DESC`,
+    );
+    return NextResponse.json({ sources });
+  }
   const expert = /^[0-9a-f-]{36}$/i.test(expertId) ? await getExpertById(expertId) : null;
   if (!expert || !canUseExpert(g.user, expert)) return jsonError(404, "Expert not found.");
   const sources = await query<KnowledgeSource>(
@@ -39,8 +51,10 @@ export async function POST(req: Request) {
   const category = String(form.get("category") ?? "document");
   let title = String(form.get("title") ?? "").trim().slice(0, 200);
 
-  const expert = /^[0-9a-f-]{36}$/i.test(expertId) ? await getExpertById(expertId) : null;
-  if (!expert) return jsonError(404, "Expert not found.");
+  const brand = expertId === BRAND;
+  const expert = !brand && /^[0-9a-f-]{36}$/i.test(expertId) ? await getExpertById(expertId) : null;
+  if (!brand && !expert) return jsonError(404, "Expert not found.");
+  const ownerId = expert?.id ?? null; // null = brand dataset
   if (!isKnowledgeCategory(category)) return jsonError(400, "Unknown category.");
 
   let payload: IngestPayload;
@@ -89,9 +103,9 @@ export async function POST(req: Request) {
   const source = (await queryOne<KnowledgeSource>(
     `INSERT INTO knowledge_sources (expert_id, kind, category, title, original_filename, url, body, created_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-    [expert.id, kind, category, title, originalFilename, url, payload.kind === "text" ? payload.text : null, g.user.id],
+    [ownerId, kind, category, title, originalFilename, url, payload.kind === "text" ? payload.text : null, g.user.id],
   ))!;
 
-  after(() => processSource(source.id, expert.id, title, payload));
+  after(() => processSource(source.id, ownerId, title, payload));
   return NextResponse.json({ source }, { status: 201 });
 }
