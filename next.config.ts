@@ -5,8 +5,17 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@electric-sql/pglite", "@electric-sql/pglite-pgvector", "@huggingface/transformers", "onnxruntime-node", "pg", "unpdf", "mammoth"],
   // Keep serverless bundles small (Vercel limit 250 MB): only the Linux x64 ONNX runtime is needed there,
   // and local data / model caches must never be traced into a deployment.
+  // transformers.js loads onnxruntime-node with createRequire, which file tracing cannot follow.
+  outputFileTracingIncludes: {
+    "**": [
+      "./node_modules/onnxruntime-node/package.json",
+      "./node_modules/onnxruntime-node/dist/**/*",
+      "./node_modules/onnxruntime-node/bin/napi-v6/linux/x64/**/*",
+      "./node_modules/onnxruntime-common/**/*",
+    ],
+  },
   outputFileTracingExcludes: {
-    "/*": [
+    "**": [
       "./node_modules/onnxruntime-node/bin/napi-v*/darwin/**/*",
       "./node_modules/onnxruntime-node/bin/napi-v*/win32/**/*",
       "./node_modules/onnxruntime-node/bin/napi-v*/linux/arm64/**/*",
