@@ -13,7 +13,7 @@ export async function ExpertWorkspacePage({ slug }: { slug: string }) {
   if (!expert) notFound();
   if (!canUseExpert(user, expert)) {
     return (
-      <div className="flex h-dvh items-center justify-center">
+      <div className="flex h-[calc(100dvh-3.5rem)] md:h-dvh items-center justify-center">
         <EmptyState
           icon={<Lock />}
           title="Not available for your department"
@@ -24,7 +24,7 @@ export async function ExpertWorkspacePage({ slug }: { slug: string }) {
   }
   if (!expert.enabled && user.role !== "admin") {
     return (
-      <div className="flex h-dvh items-center justify-center">
+      <div className="flex h-[calc(100dvh-3.5rem)] md:h-dvh items-center justify-center">
         <EmptyState icon={<Lock />} title="This expert is currently disabled" description="An administrator has temporarily disabled this AI expert." />
       </div>
     );

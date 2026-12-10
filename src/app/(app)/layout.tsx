@@ -6,7 +6,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await requireUser();
   const experts = await listExpertsForUser(user);
   return (
-    <div className="flex min-h-dvh">
+    <div className="flex min-h-dvh flex-col md:flex-row">
       <Sidebar
         user={{ name: user.name, email: user.email, role: user.role, department: user.departmentName, jobTitle: user.jobTitle }}
         expertSlugs={experts.map((e) => e.slug)}

@@ -32,7 +32,7 @@ export default async function DashboardPage() {
   const knowledge = new Map(counts.map((c) => [c.expert_id, c.n]));
 
   return (
-    <div className="mx-auto max-w-5xl px-8 py-8">
+    <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6 md:px-8 md:py-8">
       <PageHeader
         title={`${greeting()}, ${user.name.split(" ")[0]}`}
         description={<LocalTime value={new Date()} mode="date" />}
@@ -53,7 +53,7 @@ export default async function DashboardPage() {
         <AttendanceButton checkedIn={Boolean(open)} />
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Card>
           <CardHeader title="Your AI experts" description="Share your screen with an expert for live guidance." />
           {experts.length ? (

@@ -11,7 +11,7 @@ export default async function SkillsPage() {
   const experts = (await listExpertsForUser(user)).filter((e) => e.enabled);
   if (!experts.length) {
     return (
-      <div className="flex h-dvh items-center justify-center">
+      <div className="flex h-[calc(100dvh-3.5rem)] md:h-dvh items-center justify-center">
         <EmptyState icon={<GraduationCap />} title="No AI experts available" description="You are not assigned to a department with AI experts yet." />
       </div>
     );

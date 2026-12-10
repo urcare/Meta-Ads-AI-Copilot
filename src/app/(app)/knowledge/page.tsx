@@ -17,7 +17,7 @@ export default async function KnowledgePage() {
   );
   const byExpert = new Map(stats.map((s) => [s.expert_id, s]));
   return (
-    <div className="mx-auto max-w-5xl px-8 py-8">
+    <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6 md:px-8 md:py-8">
       <PageHeader
         title="Knowledge Base"
         description={

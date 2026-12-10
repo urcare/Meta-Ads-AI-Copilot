@@ -18,7 +18,8 @@ import {
   XCircle,
 } from "lucide-react";
 import { Alert, Badge, Button, Card, Dialog, EmptyState, Field, Input, PageHeader, Segmented, Select, Textarea } from "@/components/ui";
-import { cn, formatDateTime, readApiError } from "@/lib/utils";
+import { cn, readApiError } from "@/lib/utils";
+import { LocalTime } from "@/components/local-time";
 
 interface Source {
   id: string;
@@ -129,7 +130,7 @@ export function KnowledgeManager({
       {tab === "sources" ? (
         <Card>
           {sources.length ? (
-            <table className="w-full text-left text-[13px]">
+            <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-[13px]">
               <thead>
                 <tr className="border-b border-line text-[11.5px] uppercase tracking-[0.05em] text-faint">
                   <th className="px-4 py-2.5 font-medium">Source</th>
@@ -163,7 +164,7 @@ export function KnowledgeManager({
                     <td className="max-w-[260px] px-3 py-3">
                       <StatusCell s={s} />
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3 text-[12.5px] text-muted">{formatDateTime(s.created_at)}</td>
+                    <td className="whitespace-nowrap px-3 py-3 text-[12.5px] text-muted"><LocalTime value={s.created_at} /></td>
                     {isAdmin ? (
                       <td className="px-3 py-3">
                         <div className="flex justify-end gap-0.5">
@@ -179,7 +180,7 @@ export function KnowledgeManager({
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           ) : (
             <EmptyState
               icon={<FileText />}
@@ -316,7 +317,7 @@ function AddSourceDialog({ open, onClose, expertId, categories, onAdded }: {
       />
       <form id="add-source" key={`${kind}-${formKey}`} onSubmit={submit} className="flex flex-col gap-4">
         {error ? <Alert>{error}</Alert> : null}
-        <div className="grid grid-cols-[1fr_180px] gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_180px]">
           <Field label="Title" htmlFor="title" hint={kind === "file" ? "Defaults to the file name." : undefined}>
             <Input id="title" name="title" maxLength={200} required={kind !== "file"} />
           </Field>
@@ -416,7 +417,7 @@ function EditSourceDialog({ source, categories, onClose, onSaved }: {
       {source ? (
         <form id="edit-source" key={source.id} onSubmit={submit} className="flex flex-col gap-4">
           {error ? <Alert>{error}</Alert> : null}
-          <div className="grid grid-cols-[1fr_180px] gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_180px]">
             <Field label="Title" htmlFor="edit-title">
               <Input id="edit-title" name="title" defaultValue={source.title} maxLength={200} required />
             </Field>
@@ -529,7 +530,7 @@ function ExpertConfigForm({ expert }: { expert: ExpertConfig }) {
         </label>
         <div className="flex items-center justify-between border-t border-line pt-4">
           <span className={cn("text-[12.5px]", msg?.tone === "bad" ? "text-bad" : msg ? "text-good" : "text-faint")}>
-            {msg?.text ?? `Last updated ${formatDateTime(expert.updated_at)}`}
+            {msg?.text ?? <>Last updated <LocalTime value={expert.updated_at} /></>}
           </span>
           <div className="flex gap-2">
             <Button onClick={() => setV(expert)} disabled={!dirty || saving}>Discard</Button>

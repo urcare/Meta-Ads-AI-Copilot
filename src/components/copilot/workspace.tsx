@@ -81,6 +81,13 @@ export function CopilotWorkspace({
   const [tab, setTab] = useState<"guidance" | "chat">("guidance");
   const [composerSeed, setComposerSeed] = useState<{ text: string; key: number }>({ text: "", key: 0 });
   const [showFacts, setShowFacts] = useState(false);
+  // Phones and most tablets cannot share their screen from the browser; offer chat there instead.
+  const [canShare, setCanShare] = useState(true);
+  useEffect(() => {
+    const ok = typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia;
+    setCanShare(ok);
+    if (!ok) setTab("chat");
+  }, []);
   const now = useNow();
 
   const sessionRef = useRef<string | null>(null);
@@ -273,9 +280,9 @@ export function CopilotWorkspace({
   );
 
   return (
-    <div className="flex h-dvh flex-col">
+    <div className="flex h-[calc(100dvh-3.5rem)] flex-col md:h-dvh">
       {/* Header */}
-      <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line bg-surface px-5">
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-2 md:px-5">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
             <Sparkles className="size-4" />
@@ -290,7 +297,7 @@ export function CopilotWorkspace({
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className={cn("flex min-w-0 flex-wrap items-center gap-2", !canShare && "hidden")}>
           <label className="sr-only" htmlFor="sensitivity">Sensitivity</label>
           <Select
             id="sensitivity"
@@ -330,9 +337,21 @@ export function CopilotWorkspace({
         </Alert>
       ) : null}
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_440px]">
+      {!canShare ? (
+        <div className="flex shrink-0 items-start gap-2 border-b border-line bg-subtle px-4 py-2.5 text-[12.5px] leading-relaxed text-muted">
+          <Monitor className="mt-0.5 size-3.5 shrink-0" />
+          <span>Live screen guidance needs a computer with Chrome or Edge. On this device you can chat with {expert.name}.</span>
+        </div>
+      ) : null}
+
+      <div
+        className={cn(
+          "grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-1 xl:grid-cols-[minmax(0,1fr)_440px]",
+          canShare ? "grid-rows-[minmax(0,1fr)_minmax(0,1fr)]" : "grid-rows-1",
+        )}
+      >
         {/* Left: shared screen */}
-        <section className="flex min-h-0 flex-col gap-3 overflow-y-auto p-5 scrollbar-thin">
+        <section className={cn("flex min-h-0 flex-col gap-3 overflow-y-auto p-4 scrollbar-thin md:p-5", !canShare && "hidden")}>
           <div className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 shadow-card focus-within:border-accent">
             <span className="shrink-0 text-[12px] font-medium text-muted">Goal</span>
             <input

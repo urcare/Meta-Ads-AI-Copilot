@@ -16,7 +16,7 @@ export default async function ExpertKnowledgePage({ params }: { params: Promise<
   const sources = await query<KnowledgeSource>(`SELECT ${SOURCE_LIST_COLUMNS} FROM knowledge_sources WHERE expert_id = $1 ORDER BY created_at DESC`, [expert.id]);
   const isAdmin = user.role === "admin";
   return (
-    <div className="mx-auto max-w-5xl px-8 py-8">
+    <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6 md:px-8 md:py-8">
       <Link href="/knowledge" className="mb-3 inline-flex items-center gap-1 text-[12.5px] text-muted hover:text-ink">
         <ChevronLeft className="size-3.5" /> Knowledge Base
       </Link>

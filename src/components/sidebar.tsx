@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   BookOpen,
   CalendarCheck,
@@ -11,9 +11,11 @@ import {
   LayoutGrid,
   LogOut,
   Megaphone,
+  Menu,
   Search,
   UserRound,
   Users,
+  X,
 } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { cn, initials } from "@/lib/utils";
@@ -33,7 +35,7 @@ function NavLink({ item, nested }: { item: NavItem; nested?: boolean }) {
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "group flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px] transition-colors",
+        "group flex h-10 items-center md:h-8 gap-2.5 rounded-md px-2 text-[13px] transition-colors",
         nested && "pl-3",
         active ? "bg-surface font-medium text-ink shadow-card ring-1 ring-line" : "text-ink-2 hover:bg-hover hover:text-ink",
       )}
@@ -75,12 +77,36 @@ export function Sidebar({
     router.refresh();
   }
 
-  return (
-    <aside className="sticky top-0 flex h-dvh w-[232px] shrink-0 flex-col border-r border-line bg-canvas">
-      <div className="flex h-14 items-center px-4">
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  // Close the mobile menu after navigating.
+  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [open]);
+
+  const panel = (
+    <>
+      <div className="flex h-14 items-center justify-between px-4">
         <Link href="/dashboard" aria-label="Dashboard">
           <Logo withText />
         </Link>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="flex size-9 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-ink md:hidden"
+          aria-label="Close menu"
+        >
+          <X className="size-5" />
+        </button>
       </div>
 
       <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 pb-4 scrollbar-thin" aria-label="Main">
@@ -135,6 +161,40 @@ export function Sidebar({
           </button>
         </div>
       </div>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      {/* Mobile top bar */}
+      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-line bg-canvas/95 px-3 backdrop-blur md:hidden">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="flex size-10 items-center justify-center rounded-md text-ink-2 hover:bg-hover"
+          aria-label="Open menu"
+          aria-expanded={open}
+        >
+          <Menu className="size-5" />
+        </button>
+        <Link href="/dashboard" aria-label="Dashboard">
+          <Logo withText />
+        </Link>
+        <span className="flex size-10 items-center justify-center">
+          <span className="flex size-7 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent">{initials(user.name)}</span>
+        </span>
+      </header>
+
+      {/* Mobile drawer */}
+      {open ? (
+        <div className="fixed inset-0 z-40 md:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+          <button type="button" className="absolute inset-0 bg-ink/30" aria-label="Close menu" onClick={() => setOpen(false)} />
+          <aside className="absolute inset-y-0 left-0 flex w-[min(280px,85vw)] flex-col bg-canvas shadow-pop">{panel}</aside>
+        </div>
+      ) : null}
+
+      {/* Desktop sidebar */}
+      <aside className="sticky top-0 hidden h-dvh w-[232px] shrink-0 flex-col border-r border-line bg-canvas md:flex">{panel}</aside>
+    </>
   );
 }

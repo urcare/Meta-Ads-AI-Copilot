@@ -39,7 +39,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const people = isAdmin ? await query<{ id: string; name: string }>("SELECT id, name FROM users ORDER BY name") : [];
 
   return (
-    <div className="mx-auto max-w-5xl px-8 py-8">
+    <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6 md:px-8 md:py-8">
       <PageHeader
         title="Attendance"
         description="Check in when you start work and check out when you finish. Attendance is separate from screen sharing."
@@ -49,7 +49,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
       <Card className="mb-6">
         <CardHeader title="My attendance" description={open ? <>Checked in at <LocalTime value={open.check_in_at} mode="time" /></> : "Last 60 records"} />
         {mine.length ? (
-          <table className="w-full text-left text-[13px]">
+          <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-[13px]">
             <thead>
               <tr className="border-b border-line text-[11.5px] uppercase tracking-[0.05em] text-faint">
                 <th className="px-4 py-2.5 font-medium">Date</th>
@@ -68,7 +68,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         ) : (
           <EmptyState icon={<CalendarCheck />} title="No attendance records yet" description="Your check-ins will appear here." />
         )}
@@ -78,17 +78,17 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
         <Card>
           <CardHeader title="All employees" description="Administrator view" />
           <form className="flex flex-wrap items-end gap-3 border-b border-line px-4 py-3" method="get">
-            <label className="flex flex-col gap-1 text-[12px] text-muted">
+            <label className="flex w-full flex-col gap-1 text-[12px] text-muted sm:w-auto">
               From
-              <Input type="date" name="from" defaultValue={from} className="w-[150px]" />
+              <Input type="date" name="from" defaultValue={from} className="w-full sm:w-[150px]" />
             </label>
-            <label className="flex flex-col gap-1 text-[12px] text-muted">
+            <label className="flex w-full flex-col gap-1 text-[12px] text-muted sm:w-auto">
               To
-              <Input type="date" name="to" defaultValue={to} className="w-[150px]" />
+              <Input type="date" name="to" defaultValue={to} className="w-full sm:w-[150px]" />
             </label>
-            <label className="flex flex-col gap-1 text-[12px] text-muted">
+            <label className="flex w-full flex-col gap-1 text-[12px] text-muted sm:w-auto">
               Employee
-              <Select name="employee" defaultValue={employee ?? ""} className="w-[200px]">
+              <Select name="employee" defaultValue={employee ?? ""} className="w-full sm:w-[200px]">
                 <option value="">Everyone</option>
                 {people.map((p) => (
                   <option key={p.id} value={p.id}>{p.name}</option>
@@ -98,7 +98,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
             <Button type="submit">Apply</Button>
           </form>
           {all.length ? (
-            <table className="w-full text-left text-[13px]">
+            <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-[13px]">
               <thead>
                 <tr className="border-b border-line text-[11.5px] uppercase tracking-[0.05em] text-faint">
                   <th className="px-4 py-2.5 font-medium">Employee</th>
@@ -122,7 +122,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           ) : (
             <EmptyState title="No records in this period" />
           )}

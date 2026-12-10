@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Plus, Users } from "lucide-react";
 import { Alert, Badge, Button, Card, Dialog, EmptyState, Field, Input, PageHeader, Select } from "@/components/ui";
-import { formatDateTime, initials, readApiError } from "@/lib/utils";
+import { initials, readApiError } from "@/lib/utils";
+import { LocalTime } from "@/components/local-time";
 
 interface Employee {
   id: string;
@@ -23,7 +24,7 @@ export function EmployeesManager({ users, departments, meId }: { users: Employee
   const dept = (id: string | null) => departments.find((d) => d.id === id)?.name ?? "—";
 
   return (
-    <div className="mx-auto max-w-5xl px-8 py-8">
+    <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6 md:px-8 md:py-8">
       <PageHeader
         title="Employees"
         description="Manage who can sign in, their department and their access. Department decides which AI experts an employee can use."
@@ -35,7 +36,7 @@ export function EmployeesManager({ users, departments, meId }: { users: Employee
       />
       <Card>
         {users.length ? (
-          <table className="w-full text-left text-[13px]">
+          <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-[13px]">
             <thead>
               <tr className="border-b border-line text-[11.5px] uppercase tracking-[0.05em] text-faint">
                 <th className="px-4 py-2.5 font-medium">Name</th>
@@ -70,7 +71,7 @@ export function EmployeesManager({ users, departments, meId }: { users: Employee
                       {!u.is_active ? <Badge tone="bad">Deactivated</Badge> : null}
                     </div>
                   </td>
-                  <td className="px-3 py-2.5 text-[12.5px] text-muted">{formatDateTime(u.created_at)}</td>
+                  <td className="px-3 py-2.5 text-[12.5px] text-muted"><LocalTime value={u.created_at} /></td>
                   <td className="px-3 py-2.5">
                     <Button variant="ghost" size="icon-sm" onClick={() => setEditing(u)} aria-label={`Edit ${u.name}`}>
                       <Pencil />
@@ -79,7 +80,7 @@ export function EmployeesManager({ users, departments, meId }: { users: Employee
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         ) : (
           <EmptyState icon={<Users />} title="No employees" />
         )}
@@ -155,7 +156,7 @@ function EmployeeDialog({ employee, departments, isSelf, onClose, onSaved }: {
     >
       <form id="employee-form" onSubmit={submit} className="flex flex-col gap-4">
         {error ? <Alert>{error}</Alert> : null}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Full name" htmlFor="emp-name">
             <Input id="emp-name" name="name" defaultValue={e?.name} required maxLength={120} />
           </Field>
@@ -168,7 +169,7 @@ function EmployeeDialog({ employee, departments, isSelf, onClose, onSaved }: {
             <Input id="emp-email" name="email" type="email" required autoComplete="off" />
           </Field>
         ) : null}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Department" htmlFor="emp-dept">
             <Select id="emp-dept" name="departmentId" defaultValue={e?.department_id ?? ""}>
               <option value="">No department</option>
