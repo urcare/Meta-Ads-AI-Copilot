@@ -125,11 +125,23 @@ async function init(): Promise<Database> {
   return db;
 }
 
-const globalForDb = globalThis as unknown as { __copilotDb?: Promise<Database> };
+const globalForDb = globalThis as unknown as { __copilotDb?: Promise<Database>; __copilotSchema?: string };
 
 export function getDb(): Promise<Database> {
   if (!globalForDb.__copilotDb) {
+    globalForDb.__copilotSchema = SCHEMA_SQL;
     globalForDb.__copilotDb = init().catch((err) => {
+      globalForDb.__copilotDb = undefined;
+      throw err;
+    });
+  } else if (globalForDb.__copilotSchema !== SCHEMA_SQL) {
+    // The connection survives hot reloads in development: apply a changed schema
+    // (new tables or columns) without needing a server restart. It is idempotent.
+    globalForDb.__copilotSchema = SCHEMA_SQL;
+    globalForDb.__copilotDb = globalForDb.__copilotDb.then(async (db) => {
+      await db.query(SCHEMA_SQL);
+      return db;
+    }).catch((err) => {
       globalForDb.__copilotDb = undefined;
       throw err;
     });
