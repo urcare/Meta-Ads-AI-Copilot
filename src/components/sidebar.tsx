@@ -104,6 +104,22 @@ export function Sidebar({
     setPendingHref(null);
     setOpen(false);
   }, [pathname]);
+  // Warm every menu destination up front (on phones the menu is hidden, so links
+  // are not prefetched until it opens), making the first tap as quick as the rest.
+  const menuHrefs = [
+    "/dashboard",
+    ...ads.map((i) => i.href),
+    ...(has("sales") ? ["/sales"] : []),
+    "/knowledge",
+    "/skills",
+    "/attendance",
+    "/profile",
+    ...(user.role === "admin" ? ["/admin/employees"] : []),
+  ].join(",");
+  useEffect(() => {
+    for (const href of menuHrefs.split(",")) router.prefetch(href);
+  }, [menuHrefs, router]);
+
   const nav = {
     pendingHref,
     onNavigate: (href: string) => {
