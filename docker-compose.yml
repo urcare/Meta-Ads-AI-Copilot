@@ -1,0 +1,16 @@
+# Optional: PostgreSQL 17 with pgvector for production-like local development.
+# Start with `docker compose up -d`, then set DATABASE_URL in .env.local:
+# DATABASE_URL=postgres://copilot:copilot@localhost:5433/copilot
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: copilot
+      POSTGRES_PASSWORD: copilot
+      POSTGRES_DB: copilot
+    ports:
+      - "5433:5432"
+    volumes:
+      - copilot-db:/var/lib/postgresql/data
+volumes:
+  copilot-db:

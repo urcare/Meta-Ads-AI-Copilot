@@ -1,0 +1,37 @@
+import { requireUser } from "@/lib/auth";
+import { Card, CardHeader, PageHeader } from "@/components/ui";
+import { PasswordForm } from "@/components/profile/password-form";
+
+export const metadata = { title: "Profile" };
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="grid grid-cols-[160px_1fr] gap-4 px-4 py-3 text-[13px]">
+      <dt className="text-muted">{label}</dt>
+      <dd className="text-ink">{value}</dd>
+    </div>
+  );
+}
+
+export default async function ProfilePage() {
+  const user = await requireUser();
+  return (
+    <div className="mx-auto max-w-3xl px-8 py-8">
+      <PageHeader title="Profile" description="Your account details are managed by your administrator." />
+      <Card className="mb-6">
+        <CardHeader title="Account" />
+        <dl className="divide-y divide-line">
+          <Row label="Name" value={user.name} />
+          <Row label="Email" value={user.email} />
+          <Row label="Job title" value={user.jobTitle || "—"} />
+          <Row label="Department" value={user.departmentName ?? "—"} />
+          <Row label="Access" value={user.role === "admin" ? "Administrator" : "Employee"} />
+        </dl>
+      </Card>
+      <Card>
+        <CardHeader title="Change password" description="You will stay signed in on this device; other sessions are signed out." />
+        <PasswordForm />
+      </Card>
+    </div>
+  );
+}
