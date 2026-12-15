@@ -10,3 +10,6 @@ next-env.d.ts
 .vercel
 .env*
 !.env.example
+android/.gradle/
+android/local.properties
+android/**/build/

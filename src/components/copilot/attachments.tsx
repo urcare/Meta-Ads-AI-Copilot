@@ -137,6 +137,13 @@ export function GenerateContextButton({
   }
 
   function download() {
+    const stamp0 = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+    const native = (window as unknown as { CopilotAndroid?: { shareText(f: string, t: string): void } }).CopilotAndroid;
+    if (native) {
+      // Android app: WebView cannot save blob downloads, so open the share sheet (WhatsApp, Drive, Files…).
+      native.shareText(`${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-context-${stamp0}.md`, markdown);
+      return;
+    }
     const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");

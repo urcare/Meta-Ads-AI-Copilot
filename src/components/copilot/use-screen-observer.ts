@@ -34,6 +34,28 @@ interface ImageCaptureLike {
   grabFrame(): Promise<ImageBitmap>;
 }
 
+interface AndroidScreenCaptureBridge {
+  startCapture(): void;
+  stopCapture(): void;
+}
+
+declare global {
+  interface Window {
+    AndroidScreenCapture?: AndroidScreenCaptureBridge;
+    __nativeScreenCaptureStarted?: () => void;
+    __nativeScreenCaptureFrame?: (frame: string) => void;
+    __nativeScreenCaptureStopped?: () => void;
+    __nativeScreenCaptureError?: (message: string) => void;
+    __nativeScreenCaptureAnalyzeNow?: () => void;
+    /** Extra features of the Android app (notifications, sharing files). */
+    CopilotAndroid?: { notify(title: string, body: string): void; shareText(filename: string, text: string): void };
+  }
+}
+
+export function hasNativeScreenCapture() {
+  return typeof window !== "undefined" && !!window.AndroidScreenCapture;
+}
+
 /** Timer running in a worker so sampling is not throttled while the tab is in the background. */
 function createTicker(onTick: () => void): () => void {
   const code = "let t;onmessage=e=>{clearInterval(t);if(e.data>0)t=setInterval(()=>postMessage(0),e.data)}";
@@ -60,11 +82,15 @@ export function useScreenObserver({ sensitivity, onAnalyze, onEnded }: {
   const [status, setStatus] = useState<ShareStatus>("idle");
   const [phase, setPhase] = useState<ObserverPhase>("watching");
   const [stream, setStream] = useState<MediaStream | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [surface, setSurface] = useState<string | null>(null);
 
   const r = useRef({
     stream: null as MediaStream | null,
+    nativeCapture: false,
+    nativeFrame: null as string | null,
+    requesting: false,
     video: null as HTMLVideoElement | null,
     capture: null as ImageCaptureLike | null,
     sampleCanvas: null as HTMLCanvasElement | null,
@@ -85,6 +111,15 @@ export function useScreenObserver({ sensitivity, onAnalyze, onEnded }: {
 
   const grab = useCallback(async (): Promise<CaptureSource | null> => {
     const s = r.current;
+    if (s.nativeCapture && s.nativeFrame) {
+      try {
+        const response = await fetch(s.nativeFrame);
+        const bitmap = await createImageBitmap(await response.blob());
+        return { source: bitmap, width: bitmap.width, height: bitmap.height, close: () => bitmap.close() };
+      } catch {
+        return null;
+      }
+    }
     if (s.capture) {
       try {
         const bmp = await s.capture.grabFrame();
@@ -117,7 +152,7 @@ export function useScreenObserver({ sensitivity, onAnalyze, onEnded }: {
   const runAnalysis = useCallback(
     async (trigger: AnalyzeTrigger, sig: Signature | null) => {
       const s = r.current;
-      if (s.inFlight || !s.stream) return;
+      if (s.inFlight || (!s.stream && !s.nativeCapture)) return;
       const gen = s.generation;
       s.inFlight = true;
       if (sig) s.analyzedSig = sig;
@@ -140,7 +175,7 @@ export function useScreenObserver({ sensitivity, onAnalyze, onEnded }: {
 
   const sample = useCallback(async () => {
     const s = r.current;
-    if (!s.stream || s.sampling) return;
+    if ((!s.stream && !s.nativeCapture) || s.sampling) return;
     s.sampling = true;
     try {
       const frame = await grab();
@@ -186,13 +221,18 @@ export function useScreenObserver({ sensitivity, onAnalyze, onEnded }: {
     }
   }, [grab, runAnalysis]);
 
-  const teardown = useCallback(() => {
+  const teardown = useCallback((stopNative = true) => {
     const s = r.current;
+    const stopAndroidCapture = stopNative && s.nativeCapture;
     s.generation++;
     s.stopTicker?.();
     s.stopTicker = null;
+    if (stopAndroidCapture) window.AndroidScreenCapture?.stopCapture();
     s.stream?.getTracks().forEach((t) => t.stop());
     s.stream = null;
+    s.nativeCapture = false;
+    s.nativeFrame = null;
+    s.requesting = false;
     if (s.video) {
       s.video.srcObject = null;
       s.video = null;
@@ -204,24 +244,81 @@ export function useScreenObserver({ sensitivity, onAnalyze, onEnded }: {
     s.inFlight = false;
     s.pausedUntil = 0;
     setStream(null);
+    setPreview(null);
     setSurface(null);
     setStatus("idle");
     setPhase("watching");
   }, []);
 
   const stop = useCallback(() => {
-    if (!r.current.stream) return;
+    if (!r.current.stream && !r.current.nativeCapture) return;
     teardown();
     latest.current.onEnded?.();
   }, [teardown]);
 
+  useEffect(() => {
+    const onStarted = () => {
+      const s = r.current;
+      s.nativeCapture = true;
+      s.requesting = false;
+      s.lastAnalysisEnd = 0;
+      s.generation++;
+      s.stopTicker = createTicker(() => void sample());
+      setError(null);
+      setStatus("live");
+      setPhase("watching");
+    };
+    const onFrame = (frame: string) => {
+      if (typeof frame !== "string" || !frame.startsWith("data:image/")) return;
+      r.current.nativeFrame = frame;
+      setPreview(frame);
+      void sample();
+    };
+    const onStopped = () => {
+      if (!r.current.nativeCapture) return;
+      teardown(false);
+      latest.current.onEnded?.();
+    };
+    const onCaptureError = (message: string) => {
+      r.current.requesting = false;
+      // An empty message means the employee declined the permission prompt.
+      setError(message || null);
+      setStatus("idle");
+    };
+
+    window.__nativeScreenCaptureStarted = onStarted;
+    window.__nativeScreenCaptureFrame = onFrame;
+    window.__nativeScreenCaptureStopped = onStopped;
+    window.__nativeScreenCaptureError = onCaptureError;
+    return () => {
+      window.__nativeScreenCaptureStarted = undefined;
+      window.__nativeScreenCaptureFrame = undefined;
+      window.__nativeScreenCaptureStopped = undefined;
+      window.__nativeScreenCaptureError = undefined;
+    };
+  }, [sample, teardown]);
+
   const start = useCallback(async () => {
-    if (r.current.stream) return;
+    const s = r.current;
+    if (s.stream || s.nativeCapture || s.requesting) return;
     setError(null);
+    if (hasNativeScreenCapture()) {
+      s.requesting = true;
+      setStatus("requesting");
+      try {
+        window.AndroidScreenCapture!.startCapture();
+      } catch {
+        s.requesting = false;
+        setStatus("idle");
+        setError("Android screen sharing could not be started. Please try again.");
+      }
+      return;
+    }
     if (!navigator.mediaDevices?.getDisplayMedia) {
       setError("This browser does not support screen sharing. Use a current version of Chrome, Edge or Firefox.");
       return;
     }
+    s.requesting = true;
     setStatus("requesting");
     let media: MediaStream;
     try {
@@ -235,6 +332,7 @@ export function useScreenObserver({ sensitivity, onAnalyze, onEnded }: {
         monitorTypeSurfaces: "include",
       } as DisplayMediaStreamOptions);
     } catch (err) {
+      s.requesting = false;
       setStatus("idle");
       const name = err instanceof DOMException ? err.name : "";
       setError(name === "NotAllowedError" ? null : "Screen sharing could not be started. Please try again.");
@@ -243,6 +341,7 @@ export function useScreenObserver({ sensitivity, onAnalyze, onEnded }: {
     const track = media.getVideoTracks()[0];
     if (!track) {
       media.getTracks().forEach((t) => t.stop());
+      s.requesting = false;
       setStatus("idle");
       return;
     }
@@ -252,8 +351,8 @@ export function useScreenObserver({ sensitivity, onAnalyze, onEnded }: {
     } catch {}
     setSurface((track.getSettings() as MediaTrackSettings & { displaySurface?: string }).displaySurface ?? null);
 
-    const s = r.current;
     s.stream = media;
+    s.requesting = false;
     const video = document.createElement("video");
     video.muted = true;
     video.playsInline = true;
@@ -276,8 +375,18 @@ export function useScreenObserver({ sensitivity, onAnalyze, onEnded }: {
     void runAnalysis("manual", r.current.prevSig);
   }, [runAnalysis]);
 
+  // "Analyze now" from the Android notification.
+  const analyzeRef = useRef(analyzeNow);
+  analyzeRef.current = analyzeNow;
+  useEffect(() => {
+    window.__nativeScreenCaptureAnalyzeNow = () => analyzeRef.current();
+    return () => {
+      window.__nativeScreenCaptureAnalyzeNow = undefined;
+    };
+  }, []);
+
   // Stop capturing if the component unmounts (e.g. navigating away).
   useEffect(() => () => teardown(), [teardown]);
 
-  return { status, phase, stream, error, surface, start, stop, analyzeNow, captureFrame };
+  return { status, phase, stream, preview, error, surface, start, stop, analyzeNow, captureFrame };
 }

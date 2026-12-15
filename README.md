@@ -51,6 +51,19 @@ npm start
 
 For production, set `DATABASE_URL` (and `DATABASE_SSL=true` for managed hosts) and `COOKIE_SECURE=true`, and serve over **HTTPS**. Browsers only allow screen sharing on HTTPS pages and `localhost`.
 
+## Android app
+
+The Android app loads the hosted Copilot site. Its **Share screen** button uses Android's system screen-capture consent prompt and a foreground notification; the notification and the in-app button both stop capture. While sharing is active, screen frames are sent to the Copilot server for AI analysis and are not stored. The app requires Android 8.0 or newer.
+
+To build a debug APK on Windows, install Android Studio/SDK and run:
+
+```powershell
+cd android
+.\gradlew.bat :app:assembleDebug
+```
+
+The installable APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. The hosted site URL is set in `android/app/src/main/java/com/metaads/copilot/MainActivity.java`; changing it requires rebuilding the APK.
+
 ### First steps as administrator
 
 1. **Admin → Employees**: add employees and assign each one a department (Advertising or Sales). The department decides which experts they can use.
@@ -93,6 +106,7 @@ getDisplayMedia ─► sample 960×540 every 1 s
 - **Follow-up questions**: when the advice depends on missing information (objective, budget, target CPA…), the expert asks. Answers are added to the conversation and used in later analyses.
 - **Chat** attaches the current screen (toggleable) and streams the answer.
 - **Stop sharing** (or the browser's own stop button) ends capture immediately and cancels any analysis in flight.
+- The Android app uses Android's native screen-capture permission and can keep analysing while you switch to another app. On ordinary phone browsers, upload a screenshot instead.
 
 ### Compact window: what is and is not possible
 

@@ -20,7 +20,7 @@ import {
 import { Alert, Badge, Button, EmptyState, Segmented, Select } from "@/components/ui";
 import { cn, readApiError } from "@/lib/utils";
 import { SENSITIVITY, type Sensitivity } from "./frame-diff";
-import { type AnalyzeTrigger, type ObserverPhase, useScreenObserver } from "./use-screen-observer";
+import { hasNativeScreenCapture, type AnalyzeTrigger, type ObserverPhase, useScreenObserver } from "./use-screen-observer";
 import { useCopilotChat } from "./use-chat";
 import { ChatComposer, ChatMessages } from "./chat-panel";
 import { FollowUpQuestions, SuggestionCard, type UiObservation, type UiSuggestion } from "./guidance";
@@ -86,9 +86,11 @@ export function CopilotWorkspace({
   const [showFacts, setShowFacts] = useState(false);
   // Phones and most tablets cannot share their screen from a browser; they upload screenshots instead.
   const [canShare, setCanShare] = useState(true);
+  const [inApp, setInApp] = useState(false);
   useEffect(() => {
-    const ok = typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia;
+    const ok = hasNativeScreenCapture() || !!navigator.mediaDevices?.getDisplayMedia;
     setCanShare(ok);
+    setInApp(hasNativeScreenCapture());
   }, []);
   const now = useNow();
 
@@ -195,6 +197,8 @@ export function CopilotWorkspace({
         if (data.suggestion) {
           setSuggestions((prev) => [data.suggestion!, ...prev]);
           if (document.hidden) document.title = `● New guidance · ${baseTitle.current}`;
+          // Android app: the employee is in another app, so show the tip as a notification.
+          window.CopilotAndroid?.notify(data.suggestion.title, data.suggestion.message);
         }
       } catch (err) {
         if ((err as Error)?.name === "AbortError") return;
@@ -371,6 +375,7 @@ export function CopilotWorkspace({
           </Select>
           <Button
             variant="secondary"
+            className={cn(inApp && "hidden")}
             onClick={compact.win ? compact.close : compact.open}
             title={
               compact.alwaysOnTop
@@ -440,7 +445,17 @@ export function CopilotWorkspace({
           <div className={cn("relative flex min-h-[320px] flex-1 overflow-hidden rounded-lg border", live ? "border-ink/10 bg-[#111113]" : "border-dashed border-line-strong bg-surface")}>
             {live ? (
               <>
-                <video ref={videoRef} autoPlay muted playsInline className="absolute inset-0 size-full object-contain" />
+                {observer.stream ? (
+                  <video ref={videoRef} autoPlay muted playsInline className="absolute inset-0 size-full object-contain" />
+                ) : observer.preview ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={observer.preview} alt="Shared phone screen" className="absolute inset-0 size-full object-contain" />
+                ) : (
+                  <div className="m-auto max-w-xs px-6 text-center text-[13px] leading-relaxed text-white/80">
+                    Sharing is on. Now open {expert.slug === "meta-ads" ? "Meta Ads Manager" : expert.slug === "google-ads" ? "Google Ads" : "your customer chat"} or any app.
+                    {" "}{expert.name} watches it and sends new tips as notifications. Tap a tip to come back here.
+                  </div>
+                )}
                 <div className="absolute left-3 top-3 flex items-center gap-2 rounded-md bg-black/60 px-2.5 py-1.5 text-[12px] text-white backdrop-blur-sm">
                   <span className={cn("size-2 rounded-full", observer.phase === "analyzing" ? "bg-amber-400 animate-pulse-dot" : "bg-emerald-400")} />
                   <span className="font-medium">Live</span>
@@ -459,7 +474,7 @@ export function CopilotWorkspace({
                 </div>
                 <h2 className="text-[15px] font-semibold">Share your screen to get live guidance</h2>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-muted">
-                  Choose the browser tab or window where you are working
+                  {inApp ? "Tap Share screen, allow it, then switch to the app where you are working" : "Choose the browser tab or window where you are working"}
                   {expert.slug === "meta-ads" ? " in Meta Ads Manager" : expert.slug === "google-ads" ? " in Google Ads" : " with your customer conversation"}.
                   {" "}{expert.name} watches for meaningful changes and suggests improvements as you work.
                 </p>
